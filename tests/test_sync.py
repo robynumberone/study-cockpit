@@ -1,13 +1,16 @@
+import json
 from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
 from alembic import command
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from app import sync
 from app.config import Settings
-from app.db import Course, Deadline, Lecture, SyncState, Todo
+from app.db import Course, Deadline, Lecture, SyncState, Todo, TodoChange
+from app.sources.notion import NotionClient
 
 NOW = datetime(2027, 1, 11, 9, tzinfo=UTC)
 SECRET = "https://example.org/calendar/secret-key.ics"
@@ -72,3 +75,49 @@ def test_empty_variables_count_as_unset(monkeypatch):
 
 def test_models_match_migrations(migrated, alembic_config):
     command.check(alembic_config)
+
+
+def ticked(db) -> None:
+    db.add(Todo(id="t1", title="Read", all_day=False, done=False))
+    db.add(TodoChange(todo_id="t1", done=True, changed_at=NOW))
+    db.commit()
+
+
+def test_ticked_todo_is_saved_in_notion(engine, db):
+    ticked(db)
+    requests = []
+
+    def handler(request):
+        requests.append((request.method, request.url.path, request.content))
+        return httpx.Response(200, json={})
+
+    assert sync.push_changes(engine, NotionClient("t", httpx.MockTransport(handler)))
+    [(method, path, body)] = requests
+    assert (method, path) == ("PATCH", "/v1/pages/t1")
+    assert json.loads(body) == {"properties": {"Erledigt": {"checkbox": True}}}
+    db.expire_all()
+    assert db.get(Todo, "t1").done and db.get(TodoChange, "t1") is None
+
+
+@pytest.mark.parametrize(("status", "kept"), [(403, True), (503, True), (404, False)])
+def test_change_is_kept_unless_todo_is_gone(engine, db, status, kept):
+    ticked(db)
+    client = NotionClient("t", httpx.MockTransport(lambda _: httpx.Response(status)))
+    assert sync.push_changes(engine, client) is not kept
+    db.expire_all()
+    change = db.get(TodoChange, "t1")
+    assert (change.error if change else None) == (f"HTTP {status}" if kept else None)
+
+
+def test_newer_click_is_not_lost(engine, db):
+    ticked(db)
+
+    def handler(_):
+        with Session(engine) as other:
+            other.merge(TodoChange(todo_id="t1", done=False, changed_at=NOW + timedelta(seconds=1)))
+            other.commit()
+        return httpx.Response(200, json={})
+
+    sync.push_changes(engine, NotionClient("t", httpx.MockTransport(handler)))
+    db.expire_all()
+    assert db.get(TodoChange, "t1").done is False

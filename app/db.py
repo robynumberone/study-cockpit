@@ -48,6 +48,20 @@ class Todo(Base):
     url: Mapped[str | None]
 
 
+class TodoChange(Base):
+    """A to-do ticked on the page that still has to be saved in Notion.
+
+    It overrides the synced value, so a sync in between can't undo it.
+    """
+
+    __tablename__ = "todo_changes"
+
+    todo_id: Mapped[str] = mapped_column(primary_key=True)
+    done: Mapped[bool]
+    changed_at: Mapped[datetime]
+    error: Mapped[str | None]
+
+
 class Lecture(Base):
     __tablename__ = "lectures"
 

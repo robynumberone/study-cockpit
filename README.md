@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/robynumberone/study-cockpit/actions/workflows/ci.yml/badge.svg)](https://github.com/robynumberone/study-cockpit/actions/workflows/ci.yml)
 
-One page for my studies: this week's timetable, upcoming deadlines with a countdown and open to-dos, plus reminders on my phone. I keep maintaining everything in Notion, the app only reads it.
+One page for my studies: this week's timetable, upcoming deadlines with a countdown and open to-dos, plus reminders on my phone. I keep maintaining everything in Notion. To-dos can be ticked off on the page, which is saved in Notion too.
 
 **Stack:** Python 3.14, FastAPI, SQLAlchemy, Alembic, PostgreSQL 18, Notion API, iCalendar, ntfy, Docker Compose, GitHub Actions.
 
@@ -10,7 +10,7 @@ One page for my studies: this week's timetable, upcoming deadlines with a countd
 
 ```mermaid
 flowchart LR
-  notion[Notion] --> sync
+  notion[Notion] <--> sync
   calendar[University calendar] --> sync
   subgraph server [Home server]
     sync[Sync process] -->|every 5 min| db[(PostgreSQL)] --> web[FastAPI]
@@ -25,6 +25,7 @@ flowchart LR
 - **Separate processes.** Only the sync container gets the credentials. The web container can't leak what it doesn't have.
 - **No login, but not public.** The page binds to the server's Tailscale address and only answers to known host names, which also stops DNS rebinding.
 - **Secrets stay out of the logs.** The calendar address works like a password, so error messages never contain addresses.
+- **Ticking off works offline.** The page stores the change, the sync process saves it in Notion within seconds and retries if Notion is unavailable. Until then it takes precedence over synced data.
 - **Every reminder is sent once.** Failed messages are retried, moved deadlines start over.
 
 ## Try it

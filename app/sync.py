@@ -3,15 +3,17 @@
 import logging
 import signal
 import threading
+import time
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import Engine, delete
+import httpx
+from sqlalchemy import Engine, delete, select, update
 from sqlalchemy.orm import Session
 
 from app import reminders
 from app.config import Settings, get_settings
-from app.db import Base, Course, Deadline, Lecture, SyncState, Todo, get_engine
+from app.db import Base, Course, Deadline, Lecture, SyncState, Todo, TodoChange, get_engine
 from app.sources import demo, notion, timetable
 from app.sources.errors import describe
 
@@ -23,6 +25,8 @@ TABLES: dict[str, type[Base]] = {
     "todos": Todo,
     "timetable": Lecture,
 }
+CHANGES_INTERVAL = 2  # seconds until a ticked to-do is sent to Notion
+CHANGES_RETRY = 60
 TIMETABLE_PAST = timedelta(days=1)
 TIMETABLE_FUTURE = timedelta(days=60)
 
@@ -81,6 +85,32 @@ def sync_all(engine: Engine, settings: Settings, now: datetime) -> None:
         sync_source(engine, name, load, now)
 
 
+def push_changes(engine: Engine, client: notion.NotionClient) -> bool:
+    """Save ticked to-dos in Notion. Returns False if something has to be retried."""
+    complete = True
+    with Session(engine) as session:
+        for change in session.scalars(select(TodoChange)).all():
+            todo_id, done, changed_at = change.todo_id, change.done, change.changed_at
+            session.commit()  # don't keep a transaction open while waiting for Notion
+            # The timestamp makes sure that a newer click in the meantime is not lost.
+            same = (TodoChange.todo_id == todo_id, TodoChange.changed_at == changed_at)
+            try:
+                client.set_todo_done(todo_id, done)
+            except httpx.HTTPError as exc:
+                log.warning("To-do not saved in Notion: %s", describe(exc))
+                response = getattr(exc, "response", None)
+                if response is not None and response.status_code in (400, 404):
+                    session.execute(delete(TodoChange).where(*same))  # deleted in Notion
+                else:
+                    session.execute(update(TodoChange).where(*same).values(error=describe(exc)))
+                    complete = False
+            else:
+                session.execute(update(Todo).where(Todo.id == todo_id).values(done=done))
+                session.execute(delete(TodoChange).where(*same))
+            session.commit()
+    return complete
+
+
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     # httpx logs every address at INFO level, including the secret calendar URL.
@@ -92,17 +122,27 @@ def main() -> None:
 
     names = ", ".join(loaders(settings, datetime.now(UTC))) or "nothing configured"
     log.info("Syncing every %g seconds: %s", settings.sync_interval_seconds, names)
+    # In demo mode ticked to-dos just stay in the database.
+    client = None
+    if settings.notion_token and not settings.demo:
+        client = notion.NotionClient(settings.notion_token.get_secret_value())
+    next_sync = next_push = time.monotonic()
     while True:
         try:
-            sync_all(get_engine(), settings, datetime.now(UTC))
-            # Demo deadlines move along every day and would cause new messages all the time.
-            if settings.ntfy_topic and not settings.demo:
-                reminders.send_due(
-                    get_engine(), datetime.now(UTC), settings.timezone, reminders.ntfy(settings)
-                )
+            if client and time.monotonic() >= next_push:
+                complete = push_changes(get_engine(), client)
+                next_push = time.monotonic() + (0 if complete else CHANGES_RETRY)
+            if time.monotonic() >= next_sync:
+                next_sync = time.monotonic() + settings.sync_interval_seconds
+                sync_all(get_engine(), settings, datetime.now(UTC))
+                # Demo deadlines move along every day and would cause new messages all the time.
+                if settings.ntfy_topic and not settings.demo:
+                    reminders.send_due(
+                        get_engine(), datetime.now(UTC), settings.timezone, reminders.ntfy(settings)
+                    )
         except Exception as exc:
             log.error("Sync failed, will retry: %s", describe(exc))
-        if stop.wait(settings.sync_interval_seconds):
+        if stop.wait(CHANGES_INTERVAL):
             return
 
 

@@ -4,6 +4,8 @@ const $ = (id) => document.getElementById(id);
 
 let timeZone = "Europe/Vienna";
 let loaded = false;
+// Ticked since the page was opened. They stay visible so that a slip can be undone.
+const ticked = new Map();
 
 const format = (date, options) => new Date(date).toLocaleString("en-GB", { timeZone, ...options });
 const clock = (date) => format(date, { hour: "2-digit", minute: "2-digit" });
@@ -49,12 +51,21 @@ function renderNext(deadlines) {
 }
 
 function renderTimetable(lectures, now) {
-  const target = $("timetable");
+  const week = new Date(now.getTime() + 6 * 86_400_000);
+  const isLater = (l) => new Date(l.starts) > week && dayKey(l.starts) !== dayKey(week);
+  const later = lectures.filter(isLater);
+  renderDays($("timetable"), lectures.filter((l) => !isLater(l)), now, true);
+  renderDays($("timetable-later"), later, now, false);
+  $("later").hidden = !later.length;
+  $("later").querySelector("summary").textContent = `Later (${later.length})`;
+}
+
+function renderDays(target, lectures, now, withToday) {
   target.replaceChildren();
   const today = dayKey(now);
   const tomorrow = dayKey(new Date(now.getTime() + 86_400_000));
   let current = null;
-  if (!lectures.some((l) => dayKey(l.starts) === today))
+  if (withToday && !lectures.some((l) => dayKey(l.starts) === today))
     target.append(el("h3", "", "Today"), el("p", "empty", "Nothing scheduled."));
   for (const l of lectures) {
     const key = dayKey(l.starts);
@@ -84,16 +95,54 @@ function renderDeadlines(deadlines) {
   $("deadlines").replaceChildren(...(items.length ? items : [el("li", "empty", "No open deadlines.")]));
 }
 
-function renderTodos(todos, now) {
+async function tick(todo, box) {
+  const done = box.checked;
+  box.disabled = true;
+  try {
+    const response = await fetch(`/api/todos/${encodeURIComponent(todo.id)}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ done }),
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    if (done) ticked.set(todo.id, todo);
+    else ticked.delete(todo.id);
+    box.closest(".todo").classList.toggle("done", done);
+    showTodoMessage("");
+  } catch {
+    box.checked = !done;
+    showTodoMessage("Not saved, please try again.");
+  }
+  box.disabled = false;
+}
+
+function showTodoMessage(text) {
+  $("todo-message").textContent = text;
+  $("todo-message").hidden = !text;
+}
+
+function renderTodos(open, now) {
   const today = dayKey(now);
+  // A to-do that was reopened in Notion counts as open again.
+  const todos = [...open, ...[...ticked.values()].filter((t) => !open.some((o) => o.id === t.id))];
   const items = todos.map((t) => {
+    const done = !open.some((o) => o.id === t.id);
     const planned = !t.planned ? "" : dayKey(t.planned) === today ? "today" : day(t.planned);
-    const late = t.planned && new Date(t.planned) < now && dayKey(t.planned) !== today ? " alert" : "";
+    const late = !done && t.planned && new Date(t.planned) < now && dayKey(t.planned) !== today ? " alert" : "";
+    const box = el("input");
+    box.type = "checkbox";
+    box.checked = done;
+    box.dataset.id = t.id;
+    box.setAttribute("aria-label", `Done: ${t.title}`);
+    box.addEventListener("change", () => tick(t, box));
     return el("li", "",
-      el("div", "", titled(t), el("div", "detail", joined(t.priority && `Priority: ${t.priority}`, t.course))),
+      el("div", `todo${done ? " done" : ""}`, box,
+        el("div", "", titled(t), el("div", "detail", joined(t.priority && `Priority: ${t.priority}`, t.course)))),
       el("div", `when${late}`, planned && el("strong", "", planned)));
   });
+  const focused = document.activeElement?.dataset?.id;
   $("todos").replaceChildren(...(items.length ? items : [el("li", "empty", "Nothing open.")]));
+  if (focused) $("todos").querySelector(`[data-id="${CSS.escape(focused)}"]`)?.focus();
 }
 
 function setStatus(text, bad = false) {
@@ -123,6 +172,7 @@ async function refresh() {
     renderTimetable(data.lectures, now);
     renderDeadlines(data.deadlines);
     renderTodos(data.todos, now);
+    showTodoMessage(data.todo_error ? `Not saved in Notion yet (${data.todo_error}), will retry.` : "");
     renderStatus(data, now);
     document.querySelector("main").hidden = false;
     loaded = true;
