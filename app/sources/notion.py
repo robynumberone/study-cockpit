@@ -1,4 +1,7 @@
-"""Reads courses, deadlines and to-dos from Notion. The property names match my databases."""
+"""Reads courses, deadlines and to-dos from Notion and ticks off to-dos.
+
+The property names match my databases.
+"""
 
 import time
 from collections.abc import Iterator
@@ -38,15 +41,20 @@ class NotionClient:
     def pages(self, data_source_id: str) -> Iterator[dict]:
         body: dict = {"page_size": 100}
         while True:
-            result = self._post(f"{API}/data_sources/{data_source_id}/query", body)
+            url = f"{API}/data_sources/{data_source_id}/query"
+            result = self._request("POST", url, body)
             yield from result["results"]
             if not result.get("has_more"):
                 return
             body["start_cursor"] = result["next_cursor"]
 
-    def _post(self, url: str, body: dict) -> dict:
+    def set_todo_done(self, page_id: str, done: bool) -> None:
+        body = {"properties": {"Erledigt": {"checkbox": done}}}
+        self._request("PATCH", f"{API}/pages/{page_id}", body)
+
+    def _request(self, method: str, url: str, body: dict) -> dict:
         for attempt in range(1, ATTEMPTS + 1):
-            response = self._http.post(url, json=body)
+            response = self._http.request(method, url, json=body)
             if response.status_code != 429 or attempt == ATTEMPTS:
                 break
             time.sleep(min(float(response.headers.get("Retry-After", 1)), 30))

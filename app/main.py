@@ -6,6 +6,7 @@ from typing import Annotated
 from fastapi import Depends, FastAPI, HTTPException, status
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -13,7 +14,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app import overview
 from app.config import Settings, get_settings
-from app.db import get_session
+from app.db import Todo, TodoChange, get_session
 
 log = logging.getLogger("uvicorn.error")
 STATIC = Path(__file__).parent / "static"
@@ -34,6 +35,21 @@ app.add_middleware(
 @app.get("/api/overview")
 def get_overview(db: Db, config: Config) -> overview.Overview:
     return overview.build(db, datetime.now(UTC), config.timezone, config.demo)
+
+
+class TodoUpdate(BaseModel):
+    done: bool
+
+
+# PUT, because browsers never let foreign websites send it without asking this server first.
+@app.put("/api/todos/{todo_id}", status_code=status.HTTP_204_NO_CONTENT)
+def update_todo(todo_id: str, update: TodoUpdate, db: Db) -> None:
+    if db.get(Todo, todo_id) is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "To-do not found")
+    db.merge(
+        TodoChange(todo_id=todo_id, done=update.done, changed_at=datetime.now(UTC), error=None)
+    )
+    db.commit()
 
 
 @app.get("/healthz")

@@ -4,14 +4,12 @@ from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.db import Course, Deadline, Lecture, SyncState, Todo
+from app.db import Course, Deadline, Lecture, SyncState, Todo, TodoChange
 
-DAYS = 7
-# Something that is long over is probably just not ticked off.
-OVERDUE_LIMIT = timedelta(days=14)
+DAYS = 60
 
 
 class Row(BaseModel):
@@ -40,6 +38,7 @@ class DeadlineOut(Row):
 
 
 class TodoOut(Row):
+    id: str
     title: str
     priority: str | None
     planned: datetime | None
@@ -62,6 +61,7 @@ class Overview(BaseModel):
     deadlines: list[DeadlineOut]
     todos: list[TodoOut]
     sources: list[SourceOut]
+    todo_error: str | None  # why a ticked to-do could not be saved in Notion
 
 
 def is_overdue(deadline: Deadline, now: datetime, tz: ZoneInfo) -> bool:
@@ -83,13 +83,14 @@ def build(db: Session, now: datetime, tz: ZoneInfo, demo: bool) -> Overview:
     deadlines = db.execute(
         select(Deadline, Course.name)
         .outerjoin(Course, Course.id == Deadline.course_id)
-        .where(~Deadline.done, Deadline.due >= start - OVERDUE_LIMIT)
+        .where(~Deadline.done)
         .order_by(Deadline.due, Deadline.title)
     )
     todos = db.execute(
         select(Todo, Course.name)
         .outerjoin(Course, Course.id == Todo.course_id)
-        .where(~Todo.done)
+        .outerjoin(TodoChange, TodoChange.todo_id == Todo.id)
+        .where(~func.coalesce(TodoChange.done, Todo.done))
         .order_by(Todo.planned.nulls_last(), Todo.title)
     )
     return Overview(
@@ -118,4 +119,5 @@ def build(db: Session, now: datetime, tz: ZoneInfo, demo: bool) -> Overview:
             SourceOut.model_validate(row)
             for row in db.scalars(select(SyncState).order_by(SyncState.source))
         ],
+        todo_error=db.scalar(select(func.min(TodoChange.error))),
     )
