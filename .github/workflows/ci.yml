@@ -35,6 +35,7 @@ jobs:
       - run: uv run ruff check --output-format github .
       - run: uv run ruff format --check .
       - run: uv run pytest
+      - run: shellcheck deploy/*.sh
 
   image:
     needs: test
