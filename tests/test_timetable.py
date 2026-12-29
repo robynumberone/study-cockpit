@@ -9,7 +9,7 @@ from app.sources.errors import SourceError
 TZ = ZoneInfo("Europe/Vienna")
 
 
-def parse(*events: str):
+def parse(*events: str, hide=()):
     body = "".join(f"BEGIN:VEVENT\nUID:{i}\n{e}\nEND:VEVENT\n" for i, e in enumerate(events))
     text = f"BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:test\n{body}END:VCALENDAR\n"
     return timetable.parse(
@@ -17,6 +17,7 @@ def parse(*events: str):
         datetime(2027, 1, 1, tzinfo=TZ),
         datetime(2027, 2, 1, tzinfo=TZ),
         TZ,
+        hide,
     )
 
 
@@ -54,6 +55,17 @@ def test_self_study_is_only_shown_with_a_room():
         event.format(6, 6, "Seminar (SE)", "Ohne Ort"),
     )
     assert [(r.starts.day, r.kind) for r in rows] == [(5, "PA"), (6, "SE")]
+
+
+def test_hidden_courses_include_their_exams():
+    day = "DTSTART;VALUE=DATE:20270105\nSUMMARY:"
+    rows = parse(
+        day + "Statistics (-123456) (Seminar (SE))\\, Example Ada",
+        day + "Exam: B1 Statistics bei Ada",
+        day + "Database Systems (-123456) (Seminar (SE))\\, Example Ada",
+        hide=["statistics"],
+    )
+    assert [r.title for r in rows] == ["Database Systems"]
 
 
 def test_repeating_and_cancelled_events():

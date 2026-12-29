@@ -54,7 +54,11 @@ def loaders(settings: Settings, now: datetime) -> dict[str, Loader]:
     if settings.calendar_url:
         url = settings.calendar_url.get_secret_value()
         result["timetable"] = lambda: timetable.parse(
-            timetable.download(url), now - TIMETABLE_PAST, now + TIMETABLE_FUTURE, tz
+            timetable.download(url),
+            now - TIMETABLE_PAST,
+            now + TIMETABLE_FUTURE,
+            tz,
+            hide=[text.strip() for text in settings.timetable_hide.split(",") if text.strip()],
         )
     return result
 

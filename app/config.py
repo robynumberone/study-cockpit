@@ -24,6 +24,8 @@ class Settings(BaseSettings):
     notion_todos_id: str | None = None
     # Whoever knows this address can read the timetable, so treat it like a password.
     calendar_url: SecretStr | None = None
+    # Events with one of these texts in their title are left out, separated by commas.
+    timetable_hide: str = ""
 
     ntfy_url: str = "https://ntfy.sh"
     # Whoever knows the topic can read the reminders, so treat it like a password.
