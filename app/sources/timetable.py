@@ -1,6 +1,7 @@
 """Reads the timetable from an iCalendar feed."""
 
 import re
+from collections.abc import Iterable
 from datetime import datetime, time
 from zoneinfo import ZoneInfo
 
@@ -56,11 +57,19 @@ def parse_event(event: icalendar.Event, tz: ZoneInfo) -> Lecture:
     )
 
 
-def parse(text: str, start: datetime, end: datetime, tz: ZoneInfo) -> list[Lecture]:
+def parse(
+    text: str, start: datetime, end: datetime, tz: ZoneInfo, hide: Iterable[str] = ()
+) -> list[Lecture]:
     try:
         calendar = icalendar.Calendar.from_ical(text)
     except ValueError:
         raise SourceError("The timetable address did not return a calendar") from None
     events = recurring_ical_events.of(calendar).between(start, end)
     rows = [parse_event(e, tz) for e in events if e.get("STATUS") != "CANCELLED"]
-    return [row for row in rows if row.room or row.kind not in SELF_STUDY]
+    hidden = [part.casefold() for part in hide]
+    return [
+        row
+        for row in rows
+        if (row.room or row.kind not in SELF_STUDY)
+        and not any(part in row.title.casefold() for part in hidden)
+    ]

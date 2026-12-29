@@ -128,3 +128,12 @@ def test_newer_click_is_not_lost(engine, db):
     sync.push_changes(engine, NotionClient("t", httpx.MockTransport(handler)))
     db.expire_all()
     assert db.get(TodoChange, "t1").done is False
+
+
+def test_hidden_courses_are_read_from_the_settings(monkeypatch):
+    seen = []
+    monkeypatch.setattr(sync.timetable, "download", lambda _: "")
+    monkeypatch.setattr(sync.timetable, "parse", lambda *_, hide: seen.extend(hide) or [])
+    values = settings(calendar_url="https://example.org", timetable_hide="Course A, Course B,")
+    sync.loaders(values, NOW)["timetable"]()
+    assert seen == ["Course A", "Course B"]
