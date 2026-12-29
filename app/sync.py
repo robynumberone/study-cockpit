@@ -148,7 +148,11 @@ def main() -> None:
                 # Demo deadlines move along every day and would cause new messages all the time.
                 if settings.ntfy_topic and not settings.demo:
                     reminders.send_due(
-                        get_engine(), datetime.now(UTC), settings.timezone, reminders.ntfy(settings)
+                        get_engine(),
+                        datetime.now(UTC),
+                        settings.timezone,
+                        reminders.ntfy(settings),
+                        timedelta(minutes=settings.lecture_reminder_minutes),
                     )
         except Exception as exc:
             log.error("Sync failed, will retry: %s", describe(exc))

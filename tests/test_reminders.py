@@ -91,3 +91,30 @@ def test_ntfy_request(monkeypatch):
     settings = Settings(database_url="unused", ntfy_topic="topic")
     reminders.ntfy(settings)(reminders.Message("k", "Prüfung", "Text"))
     assert calls == [("https://ntfy.sh", {"topic": "topic", "title": "Prüfung", "message": "Text"})]
+
+
+@pytest.mark.parametrize(("minutes", "expected"), [(46, 0), (45, 1), (1, 1), (0, 0)])
+def test_lecture_reminder_window(minutes, expected):
+    now = DUE - timedelta(minutes=minutes)
+    messages = reminders.lecture_messages([lecture(DUE)], now, TZ, timedelta(minutes=45))
+    assert len(messages) == expected
+
+
+def test_same_start_is_one_message():
+    rows = [lecture(DUE), lecture(DUE), lecture(DUE + timedelta(hours=3))]
+    rows[1].room = "A1.EG.002"
+    for row in rows[:2]:
+        row.title = f"Prüfungstermin: A1.0000001 26W 3SSt IL Web Design 2 bei Ada, -, {row.room}"
+    [message] = reminders.lecture_messages(rows, DUE - timedelta(minutes=5), TZ, timedelta(hours=1))
+    assert message.title == "Prüfung: Web Design 2 at 09:35"
+    assert message.body == "A1.EG.001, A1.EG.002"
+
+
+def test_lecture_reminder_is_sent_once_and_can_be_off(engine, db):
+    db.add(lecture(DUE))
+    db.commit()
+    now, outbox = DUE - timedelta(minutes=30), []
+    assert reminders.send_due(engine, now, TZ, outbox.append) == 0
+    for expected in (1, 0):
+        sent = reminders.send_due(engine, now, TZ, outbox.append, timedelta(minutes=45))
+        assert sent == expected

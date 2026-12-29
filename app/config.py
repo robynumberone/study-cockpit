@@ -30,6 +30,8 @@ class Settings(BaseSettings):
     ntfy_url: str = "https://ntfy.sh"
     # Whoever knows the topic can read the reminders, so treat it like a password.
     ntfy_topic: SecretStr | None = None
+    # Minutes before a lecture, 0 turns these reminders off.
+    lecture_reminder_minutes: int = Field(default=45, ge=0)
 
 
 @lru_cache
