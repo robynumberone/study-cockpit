@@ -19,6 +19,9 @@ SUMMARY = re.compile(
 ROOM = re.compile(r"\b\w+\.\w+\.\w+\b")
 NO_ROOM = "Ohne Ort"  # what the university enters for events without a room
 
+# Bachelor thesis and project work: whole days without a room are only reserved for working on them.
+SELF_STUDY = {"BA", "PA"}
+
 
 def download(url: str) -> str:
     response = httpx.get(
@@ -59,4 +62,5 @@ def parse(text: str, start: datetime, end: datetime, tz: ZoneInfo) -> list[Lectu
     except ValueError:
         raise SourceError("The timetable address did not return a calendar") from None
     events = recurring_ical_events.of(calendar).between(start, end)
-    return [parse_event(e, tz) for e in events if e.get("STATUS") != "CANCELLED"]
+    rows = [parse_event(e, tz) for e in events if e.get("STATUS") != "CANCELLED"]
+    return [row for row in rows if row.room or row.kind not in SELF_STUDY]
