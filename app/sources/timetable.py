@@ -17,6 +17,7 @@ SUMMARY = re.compile(
     r"(?:, (?P<lecturer>[^,]+))?"
 )
 ROOM = re.compile(r"\b\w+\.\w+\.\w+\b")
+NO_ROOM = "Ohne Ort"  # what the university enters for events without a room
 
 
 def download(url: str) -> str:
@@ -35,7 +36,7 @@ def _moment(value: datetime, tz: ZoneInfo) -> tuple[datetime, bool]:
 
 def parse_event(event: icalendar.Event, tz: ZoneInfo) -> Lecture:
     summary = " ".join(str(event.get("SUMMARY", "")).split())
-    location = " ".join(str(event.get("LOCATION", "")).split())
+    location = " ".join(str(event.get("LOCATION", "")).split()).strip(" .,")
     starts, all_day = _moment(event.start, tz)
     ends, _ = _moment(event.end, tz)
     match = SUMMARY.match(summary)
@@ -45,7 +46,7 @@ def parse_event(event: icalendar.Event, tz: ZoneInfo) -> Lecture:
         title=match["title"] if match else summary or "Untitled",
         kind=(match["short"] or match["kind"]) if match else None,
         lecturer=match["lecturer"] if match else None,
-        room=room[0] if room else location.strip(" .,") or None,
+        room=room[0] if room else None if location == NO_ROOM else location or None,
         starts=starts,
         ends=ends,
         all_day=all_day,

@@ -37,6 +37,12 @@ def test_unknown_format_is_kept():
     assert (row.title, row.room, row.kind, row.all_day) == ("Open day", "Main hall", None, True)
 
 
+@pytest.mark.parametrize("location", ["Ohne Ort", ".\\, Ohne Ort", "."])
+def test_missing_room_is_hidden(location):
+    [row] = parse(f"DTSTART;VALUE=DATE:20270105\nSUMMARY:Project\nLOCATION:{location}")
+    assert row.room is None
+
+
 def test_repeating_and_cancelled_events():
     rows = parse(
         "DTSTART:20270104T080000\nDTEND:20270104T090000\nRRULE:FREQ=WEEKLY;COUNT=3\nSUMMARY:Lab",
