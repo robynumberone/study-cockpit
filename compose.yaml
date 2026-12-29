@@ -41,6 +41,23 @@ services:
     depends_on:
       db: { condition: service_healthy }
 
+  # The page has no login. BIND_ADDRESS decides who can reach it, so never use 0.0.0.0.
+  web:
+    <<: *app
+    environment:
+      <<: *database
+      DEMO: ${DEMO:-}
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1}
+    ports: ["${BIND_ADDRESS:-127.0.0.1}:8010:8000"]
+    depends_on:
+      db: { condition: service_healthy }
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request as r; r.urlopen('http://127.0.0.1:8000/healthz', timeout=4)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
   # Only this container gets the credentials for Notion and the calendar.
   sync:
     <<: *app

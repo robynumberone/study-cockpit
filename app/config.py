@@ -14,6 +14,8 @@ class Settings(BaseSettings):
     timezone: ZoneInfo = ZoneInfo("Europe/Vienna")
     demo: bool = False
     app_version: str = "dev"
+    # Names under which the page may be opened, separated by commas.
+    allowed_hosts: str = "localhost,127.0.0.1"
 
     sync_interval_seconds: float = Field(default=300, ge=30)
     notion_token: SecretStr | None = None

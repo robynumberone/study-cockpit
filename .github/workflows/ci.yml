@@ -76,6 +76,7 @@ jobs:
         run: |
           docker compose run --rm migrate
           docker compose up --detach --wait --wait-timeout 60
+          curl --fail --silent --show-error http://localhost:8010/healthz
           for _ in $(seq 20); do
             rows=$(docker compose exec -T db psql -U study -d study -tAc "SELECT count(*) FROM lectures")
             [ "$rows" -gt 0 ] && exit 0
