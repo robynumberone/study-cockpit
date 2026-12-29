@@ -25,6 +25,10 @@ class Settings(BaseSettings):
     # Whoever knows this address can read the timetable, so treat it like a password.
     calendar_url: SecretStr | None = None
 
+    ntfy_url: str = "https://ntfy.sh"
+    # Whoever knows the topic can read the reminders, so treat it like a password.
+    ntfy_topic: SecretStr | None = None
+
 
 @lru_cache
 def get_settings() -> Settings:

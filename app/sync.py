@@ -9,6 +9,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import Engine, delete
 from sqlalchemy.orm import Session
 
+from app import reminders
 from app.config import Settings, get_settings
 from app.db import Base, Course, Deadline, Lecture, SyncState, Todo, get_engine
 from app.sources import demo, notion, timetable
@@ -94,6 +95,11 @@ def main() -> None:
     while True:
         try:
             sync_all(get_engine(), settings, datetime.now(UTC))
+            # Demo deadlines move along every day and would cause new messages all the time.
+            if settings.ntfy_topic and not settings.demo:
+                reminders.send_due(
+                    get_engine(), datetime.now(UTC), settings.timezone, reminders.ntfy(settings)
+                )
         except Exception as exc:
             log.error("Sync failed, will retry: %s", describe(exc))
         if stop.wait(settings.sync_interval_seconds):
