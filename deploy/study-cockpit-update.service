@@ -1,0 +1,10 @@
+[Unit]
+Description=Study Cockpit: pull and start new version
+Wants=network-online.target
+After=network-online.target docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/study-cockpit/update.sh
+TimeoutStartSec=15min
