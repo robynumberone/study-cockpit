@@ -73,6 +73,7 @@ services:
       TIMETABLE_HIDE: ${TIMETABLE_HIDE:-}
       NTFY_URL: ${NTFY_URL:-}
       NTFY_TOPIC: ${NTFY_TOPIC:-}
+      LECTURE_REMINDER_MINUTES: ${LECTURE_REMINDER_MINUTES:-}
     depends_on:
       db: { condition: service_healthy }
 
