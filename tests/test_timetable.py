@@ -43,6 +43,19 @@ def test_missing_room_is_hidden(location):
     assert row.room is None
 
 
+def test_self_study_is_only_shown_with_a_room():
+    event = (
+        "DTSTART:2027010{}T080000\nDTEND:2027010{}T160000\n"
+        "SUMMARY:Project (-123456) ({})\\, Example Ada\nLOCATION:{}"
+    )
+    rows = parse(
+        event.format(4, 4, "Projektarbeit (PA)", "Ohne Ort"),
+        event.format(5, 5, "Projektarbeit (PA)", "AB12c.EG.002"),
+        event.format(6, 6, "Seminar (SE)", "Ohne Ort"),
+    )
+    assert [(r.starts.day, r.kind) for r in rows] == [(5, "PA"), (6, "SE")]
+
+
 def test_repeating_and_cancelled_events():
     rows = parse(
         "DTSTART:20270104T080000\nDTEND:20270104T090000\nRRULE:FREQ=WEEKLY;COUNT=3\nSUMMARY:Lab",
