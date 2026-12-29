@@ -58,20 +58,22 @@ def rows(now: datetime, tz: ZoneInfo) -> dict[str, list[Base]]:
 
     return {
         "courses": [
-            Course(id=id_, name=name, semester="WS", status="Läuft")
+            Course(id=id_, name=name, semester="WS", status="Active")
             for id_, name in COURSES.items()
         ],
         "deadlines": [
-            deadline("d1", "Exercise sheet 4", "Abgabe", at(1, time(23, 59)), "stat"),
-            deadline("d2", "Schema design quiz", "Prüfung", at(6, time(9, 0)), "db"),
-            deadline("d3", "Project presentation", "Präsentation", at(13), "web", all_day=True),
-            deadline("d4", "Final exam", "Prüfung", at(27, time(12, 0)), "stat"),
-            deadline("d5", "Exercise sheet 3", "Abgabe", at(-6), "stat", all_day=True, done=True),
+            deadline("d1", "Exercise sheet 4", "Assignment", at(1, time(23, 59)), "stat"),
+            deadline("d2", "Schema design quiz", "Exam", at(6, time(9, 0)), "db"),
+            deadline("d3", "Project presentation", "Presentation", at(13), "web", all_day=True),
+            deadline("d4", "Final exam", "Exam", at(27, time(12, 0)), "stat"),
+            deadline(
+                "d5", "Exercise sheet 3", "Assignment", at(-6), "stat", all_day=True, done=True
+            ),
         ],
         "todos": [
-            todo("t1", "Prepare questions for the quiz", "Hoch", 0, "db"),
-            todo("t2", "Review the pull request of my team", "Mittel", 0, "web"),
-            todo("t3", "Return library books", "Niedrig", 3),
+            todo("t1", "Prepare questions for the quiz", "High", 0, "db"),
+            todo("t2", "Review the pull request of my team", "Medium", 0, "web"),
+            todo("t3", "Return library books", "Low", 3),
             todo("t4", "Tidy up lecture notes", None, None),
         ],
         "timetable": lectures,

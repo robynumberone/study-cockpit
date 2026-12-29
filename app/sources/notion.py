@@ -15,6 +15,17 @@ API = "https://api.notion.com/v1"
 API_VERSION = "2025-09-03"
 ATTEMPTS = 3
 
+# The page is in English, my databases are in German. Unknown labels stay as they are.
+LABELS = {
+    "Abgabe": "Assignment",
+    "Prüfung": "Exam",
+    "Präsentation": "Presentation",
+    "Projekt": "Project",
+    "Hoch": "High",
+    "Mittel": "Medium",
+    "Niedrig": "Low",
+}
+
 
 class NotionClient:
     def __init__(self, token: str, transport: httpx.BaseTransport | None = None) -> None:
@@ -66,6 +77,11 @@ def _option(page: dict, name: str) -> str | None:
     return rest if rest and not any(c.isalnum() for c in first) else label
 
 
+def _label(page: dict, name: str) -> str | None:
+    option = _option(page, name)
+    return LABELS.get(option, option) if option else None
+
+
 def _relation(page: dict, name: str) -> str | None:
     related = _property(page, name)["relation"]
     return related[0]["id"] if related else None
@@ -99,7 +115,7 @@ def parse_deadline(page: dict, tz: ZoneInfo) -> Deadline | None:
     return Deadline(
         id=page["id"],
         title=_text(page, "Titel") or "Untitled",
-        kind=_option(page, "Typ"),
+        kind=_label(page, "Typ"),
         due=due,
         all_day=all_day,
         done=_option(page, "Status") == "Erledigt",
@@ -113,7 +129,7 @@ def parse_todo(page: dict, tz: ZoneInfo) -> Todo:
     return Todo(
         id=page["id"],
         title=_text(page, "Aufgabe") or "Untitled",
-        priority=_option(page, "Priorität"),
+        priority=_label(page, "Priorität"),
         planned=planned,
         all_day=all_day,
         done=_property(page, "Erledigt")["checkbox"],

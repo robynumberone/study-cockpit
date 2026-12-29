@@ -31,7 +31,7 @@ def deadline(start: str | None, status: str = "Offen") -> dict:
 def test_deadline_with_time():
     row = notion.parse_deadline(deadline("2027-01-11T08:15:00.000+01:00"), TZ)
     assert row.due == datetime(2027, 1, 11, 8, 15, tzinfo=TZ)
-    assert (row.title, row.kind, row.all_day, row.done) == ("Quiz 1", "Prüfung", False, False)
+    assert (row.title, row.kind, row.all_day, row.done) == ("Quiz 1", "Exam", False, False)
     assert row.course_id == "course-1"
 
 
@@ -59,6 +59,12 @@ def test_todo_with_empty_fields():
         TZ,
     )
     assert (row.title, row.priority, row.planned, row.course_id) == ("Untitled", None, None, None)
+
+
+def test_unknown_label_is_kept():
+    row = deadline("2027-01-11")
+    row["properties"]["Typ"]["select"]["name"] = "Exkursion"
+    assert notion.parse_deadline(row, TZ).kind == "Exkursion"
 
 
 def test_renamed_property_is_reported():
