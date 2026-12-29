@@ -70,6 +70,13 @@ class SyncState(Base):
     error: Mapped[str | None]
 
 
+class SentReminder(Base):
+    __tablename__ = "sent_reminders"
+
+    key: Mapped[str] = mapped_column(primary_key=True)
+    sent_at: Mapped[datetime]
+
+
 @lru_cache
 def get_engine() -> Engine:
     return create_engine(get_settings().database_url, pool_pre_ping=True)
