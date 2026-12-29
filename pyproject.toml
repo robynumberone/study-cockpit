@@ -1,0 +1,32 @@
+[project]
+name = "study-cockpit"
+version = "0.1.0"
+description = "Timetable, deadlines and to-dos for my studies on one page"
+requires-python = ">=3.14"
+dependencies = [
+    "alembic",
+    "fastapi",
+    "httpx",
+    "icalendar",
+    "psycopg[binary]",
+    "pydantic-settings",
+    "recurring-ical-events",
+    "sqlalchemy",
+    "uvicorn",
+]
+
+[dependency-groups]
+dev = ["httpx2", "pytest", "ruff"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
