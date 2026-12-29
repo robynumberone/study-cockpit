@@ -81,7 +81,13 @@ def sync_source(engine: Engine, name: str, load: Loader, now: datetime) -> bool:
 
 
 def sync_all(engine: Engine, settings: Settings, now: datetime) -> None:
-    for name, load in loaders(settings, now).items():
+    configured = loaders(settings, now)
+    with Session(engine) as session, session.begin():
+        # Otherwise demo data would stay on the page next to real data.
+        for name in TABLES.keys() - configured.keys():
+            session.execute(delete(TABLES[name]))
+            session.execute(delete(SyncState).where(SyncState.source == name))
+    for name, load in configured.items():
         sync_source(engine, name, load, now)
 
 
