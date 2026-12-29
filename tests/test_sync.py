@@ -32,6 +32,13 @@ def test_demo_fills_everything_and_can_run_again(engine, db):
     assert {s.source for s in db.scalars(select(SyncState))} == set(sync.TABLES)
 
 
+def test_data_of_unconfigured_sources_is_removed(engine, db):
+    sync.sync_all(engine, settings(demo=True), NOW)
+    sync.sync_all(engine, settings(), NOW)
+    assert db.scalars(select(Lecture)).first() is None
+    assert db.scalars(select(SyncState)).first() is None
+
+
 def test_sync_replaces_old_rows(engine, db):
     sync.sync_source(engine, "courses", lambda: [course("Old")], NOW)
     sync.sync_source(engine, "courses", lambda: [course("New")], NOW)
