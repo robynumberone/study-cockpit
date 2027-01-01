@@ -13,7 +13,7 @@ flowchart LR
   notion[Notion] <--> sync
   calendar[University calendar] --> sync
   subgraph server [Home server]
-    sync[Sync process] -->|every 5 min| db[(PostgreSQL)] --> web[FastAPI]
+    sync[Sync process] -->|Notion every 5 min, calendar hourly| db[(PostgreSQL)] --> web[FastAPI]
   end
   sync -->|reminders| ntfy[ntfy] --> phone[Phone]
   web --> browser[Browser via Tailscale]

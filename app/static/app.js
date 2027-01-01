@@ -1,5 +1,6 @@
 const REFRESH_MS = 60_000;
 const STALE_MS = 30 * 60_000;
+const TIMETABLE_STALE_MS = 2 * 3_600_000; // it is only synced once an hour
 const $ = (id) => document.getElementById(id);
 
 let timeZone = "Europe/Vienna";
@@ -155,9 +156,14 @@ function renderStatus({ sources, demo }, now) {
   const failed = sources.filter((s) => s.error);
   if (failed.length)
     return setStatus(`Not up to date: ${failed.map((s) => `${s.source} (${s.error})`).join(", ")}`, true);
-  const oldest = new Date(Math.min(...sources.map((s) => new Date(s.last_success))));
-  if (now - oldest > STALE_MS) return setStatus(`Last sync ${day(oldest)}, ${clock(oldest)}`, true);
-  setStatus(`${demo ? "Demo data, " : ""}updated ${clock(oldest)}`);
+  const age = (s) => now - new Date(s.last_success);
+  const stale = sources.filter((s) => age(s) > (s.source === "timetable" ? TIMETABLE_STALE_MS : STALE_MS));
+  if (stale.length) {
+    const oldest = new Date(Math.min(...stale.map((s) => new Date(s.last_success))));
+    return setStatus(`Last sync ${day(oldest)}, ${clock(oldest)}`, true);
+  }
+  const latest = new Date(Math.max(...sources.map((s) => new Date(s.last_success))));
+  setStatus(`${demo ? "Demo data, " : ""}updated ${clock(latest)}`);
 }
 
 async function refresh() {
