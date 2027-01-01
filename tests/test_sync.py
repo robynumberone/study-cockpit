@@ -32,6 +32,15 @@ def test_demo_fills_everything_and_can_run_again(engine, db):
     assert {s.source for s in db.scalars(select(SyncState))} == set(sync.TABLES)
 
 
+def test_timetable_can_be_left_out_and_keeps_its_rows(engine, db):
+    sync.sync_all(engine, settings(demo=True), NOW)
+    later = NOW + timedelta(minutes=5)
+    sync.sync_all(engine, settings(demo=True), later, with_timetable=False)
+    assert db.get(SyncState, "timetable").last_success == NOW
+    assert db.get(SyncState, "deadlines").last_success == later
+    assert db.scalars(select(Lecture)).first()
+
+
 def test_data_of_unconfigured_sources_is_removed(engine, db):
     sync.sync_all(engine, settings(demo=True), NOW)
     sync.sync_all(engine, settings(), NOW)

@@ -27,6 +27,7 @@ TABLES: dict[str, type[Base]] = {
 }
 CHANGES_INTERVAL = 2  # seconds until a ticked to-do is sent to Notion
 CHANGES_RETRY = 60
+TIMETABLE_INTERVAL = 3600  # it rarely changes, so don't bother the university more often
 TIMETABLE_PAST = timedelta(days=1)
 TIMETABLE_FUTURE = timedelta(days=60)
 
@@ -84,7 +85,9 @@ def sync_source(engine: Engine, name: str, load: Loader, now: datetime) -> bool:
     return error is None
 
 
-def sync_all(engine: Engine, settings: Settings, now: datetime) -> None:
+def sync_all(
+    engine: Engine, settings: Settings, now: datetime, with_timetable: bool = True
+) -> None:
     configured = loaders(settings, now)
     with Session(engine) as session, session.begin():
         # Otherwise demo data would stay on the page next to real data.
@@ -92,6 +95,8 @@ def sync_all(engine: Engine, settings: Settings, now: datetime) -> None:
             session.execute(delete(TABLES[name]))
             session.execute(delete(SyncState).where(SyncState.source == name))
     for name, load in configured.items():
+        if name == "timetable" and not with_timetable:
+            continue
         sync_source(engine, name, load, now)
 
 
@@ -136,7 +141,7 @@ def main() -> None:
     client = None
     if settings.notion_token and not settings.demo:
         client = notion.NotionClient(settings.notion_token.get_secret_value())
-    next_sync = next_push = time.monotonic()
+    next_sync = next_push = next_timetable = time.monotonic()
     while True:
         try:
             if client and time.monotonic() >= next_push:
@@ -144,7 +149,10 @@ def main() -> None:
                 next_push = time.monotonic() + (0 if complete else CHANGES_RETRY)
             if time.monotonic() >= next_sync:
                 next_sync = time.monotonic() + settings.sync_interval_seconds
-                sync_all(get_engine(), settings, datetime.now(UTC))
+                with_timetable = time.monotonic() >= next_timetable
+                if with_timetable:
+                    next_timetable = time.monotonic() + TIMETABLE_INTERVAL
+                sync_all(get_engine(), settings, datetime.now(UTC), with_timetable)
                 # Demo deadlines move along every day and would cause new messages all the time.
                 if settings.ntfy_topic and not settings.demo:
                     reminders.send_due(
